@@ -28,10 +28,16 @@ class BillingRepositoryImpl @Inject constructor(
         billingClientWrapper.disconnect()
     }
 
-    override suspend fun queryProducts(productIds: List<String>): Result<List<Product>> {
+    override suspend fun queryProducts(
+        oneTimeProductIds: List<String>,
+        subscriptionProductIds: List<String>,
+    ): Result<List<Product>> {
         val ownedIds = queryAndAcknowledgePurchases().getOrDefault(emptySet())
 
-        return billingClientWrapper.queryProductDetails(productIds).map { detailsList ->
+        return billingClientWrapper.queryProductDetails(
+            oneTimeProductIds = oneTimeProductIds,
+            subscriptionProductIds = subscriptionProductIds,
+        ).map { detailsList ->
             detailsList.map { details ->
                 details.toDomainProduct(isOwned = details.productId in ownedIds)
             }

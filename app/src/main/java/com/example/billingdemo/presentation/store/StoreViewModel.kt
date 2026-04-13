@@ -45,9 +45,10 @@ class StoreViewModel @Inject constructor(
             }
 
             // Replace these with your actual product IDs from Google Play Console
-            val productIds = listOf("premium_upgrade", "remove_ads", "coin_pack_100")
+            val oneTimeProductIds = listOf("premium_upgrade", "remove_ads", "coin_pack_100")
+            val subscriptionProductIds = listOf("monthly_subscription", "yearly_subscription")
 
-            getProductsUseCase(productIds)
+            getProductsUseCase(oneTimeProductIds, subscriptionProductIds)
                 .onSuccess { products ->
                     _uiState.update { it.copy(isLoading = false, products = products) }
                 }

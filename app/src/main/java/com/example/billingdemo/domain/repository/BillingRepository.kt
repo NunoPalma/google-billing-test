@@ -10,7 +10,10 @@ interface BillingRepository {
 
     suspend fun connect()
     fun disconnect()
-    suspend fun queryProducts(productIds: List<String>): Result<List<Product>>
+    suspend fun queryProducts(
+        oneTimeProductIds: List<String>,
+        subscriptionProductIds: List<String>,
+    ): Result<List<Product>>
     suspend fun purchaseProduct(activity: Activity, productId: String): Result<Unit>
     suspend fun queryAndAcknowledgePurchases(): Result<Set<String>>
 }

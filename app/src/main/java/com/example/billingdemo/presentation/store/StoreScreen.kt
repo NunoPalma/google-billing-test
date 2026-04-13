@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.billingdemo.domain.model.Product
+import com.example.billingdemo.domain.model.ProductType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,16 +100,41 @@ private fun ProductList(
     products: List<Product>,
     onPurchase: (Activity, String) -> Unit,
 ) {
+    val oneTime = products.filter { it.type == ProductType.ONE_TIME }
+    val subscriptions = products.filter { it.type == ProductType.SUBSCRIPTION }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(products, key = { it.id }) { product ->
-            ProductCard(product = product, onPurchase = onPurchase)
+        if (oneTime.isNotEmpty()) {
+            item("header_one_time") {
+                SectionHeader(title = "One-time purchases")
+            }
+            items(oneTime, key = { it.id }) { product ->
+                ProductCard(product = product, onPurchase = onPurchase)
+            }
+        }
+        if (subscriptions.isNotEmpty()) {
+            item("header_subs") {
+                SectionHeader(title = "Subscriptions")
+            }
+            items(subscriptions, key = { it.id }) { product ->
+                ProductCard(product = product, onPurchase = onPurchase)
+            }
         }
     }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
 }
 
 @Composable
@@ -142,10 +168,21 @@ private fun ProductCard(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = product.formattedPrice,
+                    text = buildString {
+                        append(product.formattedPrice)
+                        product.billingPeriod?.let { append(" / ").append(it) }
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
+            }
+
+            val isSubscription = product.type == ProductType.SUBSCRIPTION
+            val buttonLabel = when {
+                product.isOwned && isSubscription -> "Subscribed"
+                product.isOwned -> "Owned"
+                isSubscription -> "Subscribe"
+                else -> "Buy"
             }
 
             Button(
@@ -156,7 +193,7 @@ private fun ProductCard(
                 },
                 enabled = !product.isOwned,
             ) {
-                Text(if (product.isOwned) "Owned" else "Buy")
+                Text(buttonLabel)
             }
         }
     }

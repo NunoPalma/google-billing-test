@@ -111,14 +111,36 @@ class BillingClientWrapper @Inject constructor(
     }
 
     suspend fun queryProductDetails(
-        productIds: List<String>,
+        oneTimeProductIds: List<String>,
+        subscriptionProductIds: List<String>,
     ): Result<List<ProductDetails>> {
         ensureConnected()
 
+        val combined = mutableListOf<ProductDetails>()
+
+        if (oneTimeProductIds.isNotEmpty()) {
+            queryByType(oneTimeProductIds, ProductType.INAPP)
+                .onSuccess { combined.addAll(it) }
+                .onFailure { return Result.failure(it) }
+        }
+        if (subscriptionProductIds.isNotEmpty()) {
+            queryByType(subscriptionProductIds, ProductType.SUBS)
+                .onSuccess { combined.addAll(it) }
+                .onFailure { return Result.failure(it) }
+        }
+
+        combined.forEach { productDetailsCache[it.productId] = it }
+        return Result.success(combined)
+    }
+
+    private suspend fun queryByType(
+        productIds: List<String>,
+        productType: String,
+    ): Result<List<ProductDetails>> {
         val productList = productIds.map { id ->
             QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(id)
-                .setProductType(ProductType.INAPP)
+                .setProductType(productType)
                 .build()
         }
         val params = QueryProductDetailsParams.newBuilder()
@@ -128,9 +150,7 @@ class BillingClientWrapper @Inject constructor(
         val result = billingClient.queryProductDetails(params)
 
         return if (result.billingResult.responseCode == BillingResponseCode.OK) {
-            val details = result.productDetailsList.orEmpty()
-            details.forEach { productDetailsCache[it.productId] = it }
-            Result.success(details)
+            Result.success(result.productDetailsList.orEmpty())
         } else {
             Result.failure(BillingException(result.billingResult.toBillingError()))
         }
@@ -140,12 +160,18 @@ class BillingClientWrapper @Inject constructor(
         val productDetails = productDetailsCache[productId]
             ?: return Result.failure(BillingException(BillingError.DEVELOPER_ERROR))
 
-        val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+        val paramsBuilder = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(productDetails)
-            .build()
+
+        // Subscriptions require an offer token; one-time products do not.
+        if (productDetails.productType == ProductType.SUBS) {
+            val offerToken = productDetails.firstOfferToken()
+                ?: return Result.failure(BillingException(BillingError.DEVELOPER_ERROR))
+            paramsBuilder.setOfferToken(offerToken)
+        }
 
         val billingFlowParams = BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList(listOf(productDetailsParams))
+            .setProductDetailsParamsList(listOf(paramsBuilder.build()))
             .build()
 
         val result = billingClient.launchBillingFlow(activity, billingFlowParams)
@@ -160,17 +186,19 @@ class BillingClientWrapper @Inject constructor(
     suspend fun queryPurchases(): Result<List<Purchase>> {
         ensureConnected()
 
-        val params = QueryPurchasesParams.newBuilder()
-            .setProductType(ProductType.INAPP)
-            .build()
-
-        val result = billingClient.queryPurchasesAsync(params)
-
-        return if (result.billingResult.responseCode == BillingResponseCode.OK) {
-            Result.success(result.purchasesList)
-        } else {
-            Result.failure(BillingException(result.billingResult.toBillingError()))
+        val combined = mutableListOf<Purchase>()
+        listOf(ProductType.INAPP, ProductType.SUBS).forEach { type ->
+            val params = QueryPurchasesParams.newBuilder()
+                .setProductType(type)
+                .build()
+            val result = billingClient.queryPurchasesAsync(params)
+            if (result.billingResult.responseCode == BillingResponseCode.OK) {
+                combined.addAll(result.purchasesList)
+            } else {
+                return Result.failure(BillingException(result.billingResult.toBillingError()))
+            }
         }
+        return Result.success(combined)
     }
 
     suspend fun acknowledgePurchase(purchaseToken: String): Result<Unit> {

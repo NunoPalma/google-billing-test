@@ -5,5 +5,7 @@ data class Product(
     val name: String,
     val description: String,
     val formattedPrice: String,
+    val type: ProductType,
+    val billingPeriod: String? = null,
     val isOwned: Boolean = false,
 )
